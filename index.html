@@ -34,8 +34,8 @@ dialog{background:#222326;color:var(--ink);border:1px solid #625a50;border-radiu
 <section class="grid" id="grid" aria-label="Channels"></section><p class="note">Shared timer: every action is visible to the whole group in real time. Not found skips one spawn. Update spawns catches up all channels after a break, assuming one kill per hour. Keep this tab open for alerts.</p><p id="status" class="note storage">Connecting…</p>
 <section class="log" aria-labelledby="log-title">
 <div class="log-head"><h2 id="log-title">Spawn history</h2><nav aria-label="History pages"><button id="newer">Newer</button><span id="page"></span><button id="older">Older</button></nav></div>
-<p class="note">Each channel counts its rounds from its first loaded kill. “Not found” shows when someone checked. “Estimated” marks a skipped window.</p>
-<div class="log-scroll"><table aria-label="Spawn history by round and channel"><thead><tr><th scope="col">Round</th><th scope="col">CH1</th><th scope="col">CH2</th><th scope="col">CH3</th><th scope="col">CH4</th><th scope="col">CH5</th><th scope="col">CH6</th></tr></thead><tbody id="log-body"></tbody></table></div></section>
+<p class="note">Each column lists its channel’s records newest first. “Not found” shows when someone checked. “Estimated” marks a skipped window.</p>
+<div class="log-scroll"><table aria-label="Spawn history by round and channel"><thead><tr><th scope="col">#</th><th scope="col">CH1</th><th scope="col">CH2</th><th scope="col">CH3</th><th scope="col">CH4</th><th scope="col">CH5</th><th scope="col">CH6</th></tr></thead><tbody id="log-body"></tbody></table></div></section>
 </main><div class="notice" id="notice" role="status"></div>
 <dialog id="edit"><form id="form"><h2 id="editTitle"></h2><label>Last kill date and time<input id="stamp" type="datetime-local" step="1" required></label><p class="error" id="error" role="alert"></p><div class="dialog-actions"><button type="button" class="clear" id="clear" title="Stop this timer and keep its history">Clear timer</button><button type="button" id="cancel">Cancel</button><button type="submit" id="correct">Correct last kill</button><button type="submit" class="save" id="log-kill">Log kill</button></div></form></dialog>
 <dialog id="join"><form id="joinForm"><h2 id="joinTitle">Join the boss timer</h2><label>Your name<input id="joinName" maxlength="24" required autocomplete="nickname"></label><label>Group code<input id="joinCode" required autocomplete="off"></label><p class="error" id="joinError" role="alert"></p><div class="dialog-actions"><button type="submit" class="save" id="joinBtn">Join</button></div></form></dialog>
@@ -110,8 +110,9 @@ let historyPage=0;
 const pageSize=12;
 const historyDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric'});
 function renderHistory(){
-  const totals=records.map(r=>r.log.reduce((sum,e)=>sum+e.count,0));
-  const rounds=Math.max(0,...totals);
+  // Newest first in every column: row 1 is each channel's latest entry.
+  const lists=records.map(r=>r.log.slice().reverse());
+  const rounds=Math.max(0,...lists.map(l=>l.length));
   const pages=Math.max(1,Math.ceil(rounds/pageSize));
   historyPage=Math.min(historyPage,pages-1);
   $('page').textContent=(historyPage+1)+' / '+pages;
@@ -125,31 +126,23 @@ function renderHistory(){
     cell.textContent=loaded?'Record a kill or a check to start your history.':'Loading…';
     return;
   }
-  const top=rounds-historyPage*pageSize, bottom=Math.max(1,top-pageSize+1);
-  const rows=new Map();
-  for(let n=top;n>=bottom;n--){
+  const from=historyPage*pageSize, to=Math.min(rounds,from+pageSize);
+  for(let n=from;n<to;n++){
     const row=body.insertRow(), heading=document.createElement('th');
-    heading.scope='row'; heading.textContent='#'+n; row.append(heading);
-    rows.set(n,row);
-  }
-  records.forEach((r,i)=>{
-    let end=totals[i], index=r.log.length-1;
-    for(const [round,row] of rows){
-      const cell=row.insertCell();
-      if(round>end){cell.textContent='—';continue;}
-      while(index>=0 && round<=end-r.log[index].count) end-=r.log[index--].count;
-      const entry=r.log[index];
-      const at=entry.at+(round-(end-entry.count+1))*CYCLE;
-      const date=new Date(at), time=document.createElement('time'), day=document.createElement('small');
+    heading.scope='row'; heading.textContent=n===0?'Latest':'#'+(n+1); row.append(heading);
+    for(const list of lists){
+      const cell=row.insertCell(), entry=list[n];
+      if(!entry){cell.textContent='—';continue}
+      const date=new Date(entry.at), time=document.createElement('time'), day=document.createElement('small');
       cell.className=entry.kind;
       const label={killed:'Killed',missed:'Not found',estimated:'Estimated'}[entry.kind];
       time.dateTime=date.toISOString();
-      time.textContent=(entry.kind==='estimated'?'~':'')+clock(at,entry.kind!=='estimated');
+      time.textContent=(entry.kind==='estimated'?'~':'')+clock(entry.at,entry.kind!=='estimated');
       day.textContent=historyDate.format(date);
       time.append(day); cell.append(label,time);
       if(entry.by){const who=document.createElement('span');who.className='by';who.textContent=entry.by;cell.append(who)}
     }
-  });
+  }
 }
 $('newer').onclick=()=>{historyPage=Math.max(0,historyPage-1);renderHistory()};
 $('older').onclick=()=>{historyPage++;renderHistory()};
