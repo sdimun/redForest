@@ -61,19 +61,35 @@ python -m http.server 8000
 a otvor `http://localhost:8000`.
 
 ## Správa skupiny
-- **Vyhodiť hráča:** Realtime Database → Data → `rooms/main/members` → zmaž jeho záznam (podľa `name`). Ak má kód, vie sa pridať znova, preto vtedy zmeň aj kód.
-- **Zmeniť kód:** uprav `secrets/main/code`. Hráči, ktorí sú už v skupine, zostanú.
+- **Zmeniť kód (vyhodí všetkých):** v Data uprav `secrets/main/code`. Každý, kto sa pridal so starým kódom, okamžite stratí prístup a stránka ho vyzve na zadanie nového kódu. Nový kód potom pošli iba tým, ktorí majú v skupine zostať.
+- **Vyhodiť jedného hráča:** jeho záznam v `rooms/main/members` (podľa `name`) zmaž a zmeň kód. Inak sa so starým kódom hneď vráti.
+- **Zmazať kill:** Data → `rooms/main/channels/CHx/kills` → otvor kill a zmaž ho (iba v konzole, z aplikácie sa mazať nedá).
 - **Viac skupín (guild):** zmeň `ROOM` v `firebase-config.js` (alebo nasaď druhú kópiu) a vytvor `secrets/<room>/code`.
-- História sa z aplikácie nedá upraviť ani zmazať. Každá udalosť má uložené, kto ju zapísal.
+- Kód nikdy nemaž. Bez neho sa do skupiny nedostane nikto.
 
 ## Ako to funguje
-- Každá akcia je samostatná udalosť v `rooms/main/events`. Stav kanálov si každý prehliadač vypočíta z posledných `HISTORY_LIMIT` udalostí (predvolene 300).
-- Keď dvaja hráči stlačia **Kill now** do 2 minút po sebe, počíta sa to ako jeden kill. Ani súčasné **Not found** či **Update spawns** nezapíšu ten istý preskok dvakrát.
-- Čas killu sa berie zo servera, takže nepresné hodiny na počítači hráča nevadia.
+Dáta v databáze sú rozdelené podľa kanálov:
+```
+rooms/main/channels/CH1/kills/<id>
+    at        čas killu (ms od 1970, UTC)
+    by        kto kill zapísal
+    skipped   koľko spawnov sa odvtedy preskočilo (Not found / Update spawns)
+    editedBy  kto naposledy upravil čas alebo kill vymazal (ak niekto)
+    cleared   true, ak niekto dal „Clear timer“
+    checks/   kto a kedy dal „Not found“
+```
+- **Korekcie (±min, Correct last kill)** priamo prepíšu `at` v kille. Samostatný záznam sa nevytvára.
+- Keď dvaja hráči stlačia **Kill now** do 2 minút po sebe, druhý kill sa nezapíše. Ak sa aj zapíše (presne v tej istej chvíli), timer ho ignoruje.
+- Súčasné **Not found** alebo **Update spawns** nikdy nepreskočia ten istý spawn dvakrát.
+- Čas sa berie zo servera, takže nepresné hodiny na počítači hráča nevadia.
 - Pri výpadku spojenia Firebase akcie podrží a odošle ich, keď sa spojenie obnoví.
+- Každý prehliadač načíta posledných `HISTORY_LIMIT` killov **na kanál**.
 
 ## Bezplatné limity (Spark plán)
 Realtime Database sa v bezplatnom pláne obmedzuje najmä na **približne 100 súčasne pripojených prehliadačov**, 1 GB uložených dát a 10 GB stiahnutých dát mesačne. Jedna udalosť má okolo 150 bajtov, takže bežná skupina sa k limitom ani nepriblíži. Pri väčšej skupine zníž `HISTORY_LIMIT`. Aktuálne limity nájdeš na firebase.google.com/pricing.
 
 ## Poznámka
 Staré časy z pôvodnej offline verzie (localStorage) sa neprenášajú. Po spustení stačí na každom kanáli raz zadať čas posledného killu.
+
+## Prechod zo staršej verzie
+Staršia verzia ukladala všetko do `rooms/main/events`. Tento uzol už nie je potrebný, v záložke Data ho zmaž. Na každom kanáli potom raz zadaj čas posledného killu cez **Set time**.

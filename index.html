@@ -38,7 +38,7 @@ dialog{background:#222326;color:var(--ink);border:1px solid #625a50;border-radiu
 <div class="log-scroll"><table aria-label="Spawn history by round and channel"><thead><tr><th scope="col">Round</th><th scope="col">CH1</th><th scope="col">CH2</th><th scope="col">CH3</th><th scope="col">CH4</th><th scope="col">CH5</th><th scope="col">CH6</th></tr></thead><tbody id="log-body"></tbody></table></div></section>
 </main><div class="notice" id="notice" role="status"></div>
 <dialog id="edit"><form id="form"><h2 id="editTitle"></h2><label>Last kill date and time<input id="stamp" type="datetime-local" step="1" required></label><p class="error" id="error" role="alert"></p><div class="dialog-actions"><button type="button" class="clear" id="clear" title="Stop this timer and keep its history">Clear timer</button><button type="button" id="cancel">Cancel</button><button type="submit" id="correct">Correct last kill</button><button type="submit" class="save" id="log-kill">Log kill</button></div></form></dialog>
-<dialog id="join"><form id="joinForm"><h2>Join the boss timer</h2><label>Your name<input id="joinName" maxlength="24" required autocomplete="nickname"></label><label>Group code<input id="joinCode" required autocomplete="off"></label><p class="error" id="joinError" role="alert"></p><div class="dialog-actions"><button type="submit" class="save" id="joinBtn">Join</button></div></form></dialog>
+<dialog id="join"><form id="joinForm"><h2 id="joinTitle">Join the boss timer</h2><label>Your name<input id="joinName" maxlength="24" required autocomplete="nickname"></label><label>Group code<input id="joinCode" required autocomplete="off"></label><p class="error" id="joinError" role="alert"></p><div class="dialog-actions"><button type="submit" class="save" id="joinBtn">Join</button></div></form></dialog>
 <script type="module">
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
 import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
@@ -85,7 +85,7 @@ let db;
 const killsPath=i=>'rooms/'+ROOM+'/channels/'+CH(i)+'/kills';
 const killPath=(i,id)=>killsPath(i)+'/'+id;
 function canWrite(){if(!loaded){notifyText('Not connected yet.');return false}return true}
-function fail(err){const m=err?.message||String(err);notifyText('Could not save: '+(/permission/i.test(m)?'no permission (rejoin the group?)':m))}
+function fail(err){const m=err?.message||String(err);if(/permission/i.test(m)){rejoin();return}notifyText('Could not save: '+m)}
 function logKill(i,at){
   if(!canWrite())return false;
   push(ref(db,killsPath(i)),{at:Math.round(at),by:me.name,uid:me.uid,created:serverTimestamp(),skipped:0}).catch(fail);
@@ -316,12 +316,12 @@ function tick(){
 }
 
 /* ---------- Firebase Realtime Database: sign in, join, live sync ---------- */
-const seen=new Set();
+const seen=new Set(), unsubs=[];
 function startSync(){
   let ready=0;
   for(let i=0;i<6;i++){
     let first=true;
-    onValue(query(ref(db,killsPath(i)),orderByChild('created'),limitToLast(HISTORY_LIMIT)),snap=>{
+    unsubs.push(onValue(query(ref(db,killsPath(i)),orderByChild('created'),limitToLast(HISTORY_LIMIT)),snap=>{
       const kills=[];
       snap.forEach(child=>{kills.push({...child.val(),id:child.key})});
       kills.sort((a,b)=>(a.created||0)-(b.created||0)||(a.id<b.id?-1:1));
@@ -333,14 +333,26 @@ function startSync(){
       records[i]=deriveChannel(kills);
       if(first){first=false;if(++ready===6){loaded=true;renderHistory();tick();primed=true;status('')}return}
       if(loaded){renderHistory();tick()}
-    },err=>status('Live sync stopped: '+(/permission/i.test(err.message)?'no access to this group.':err.message)));
+    },err=>{if(/permission/i.test(err.message))rejoin();else status('Live sync stopped: '+err.message)}));
   }
+}
+// The group code was changed (or the player was removed): stop syncing and ask for the current code.
+let memberRef=null, rejoining=false;
+async function rejoin(){
+  if(rejoining||!memberRef)return;
+  rejoining=true;
+  for(const u of unsubs.splice(0))u();
+  status('The group code has changed. Enter the new code to continue.');
+  $('joinTitle').textContent='Enter the new group code';
+  await join(memberRef);
+  rejoining=false;
+  showMe();status('Loading…');startSync();
 }
 function showMe(){$('who').replaceChildren('as ',Object.assign(document.createElement('b'),{textContent:me.name}))}
 function join(memberRef){
   return new Promise(resolve=>{
     $('join').addEventListener('cancel',e=>e.preventDefault());
-    $('joinName').value=read('name')||'';
+    $('joinName').value=me.name||read('name')||'';$('joinCode').value='';
     $('joinForm').onsubmit=async e=>{
       e.preventDefault();
       const name=$('joinName').value.trim().slice(0,24), code=$('joinCode').value.trim();
@@ -377,7 +389,7 @@ if(firebaseConfig.apiKey.startsWith('PASTE')||!firebaseConfig.databaseURL||fireb
     if(!user){signInAnonymously(auth).catch(err=>status('Sign-in failed: '+err.message+' (is Anonymous sign-in enabled?)'));return}
     if(started)return;started=true;
     me.uid=user.uid;
-    const memberRef=ref(db,'rooms/'+ROOM+'/members/'+user.uid);
+    memberRef=ref(db,'rooms/'+ROOM+'/members/'+user.uid);
     let snap;
     try{snap=await get(memberRef)}catch(err){status('Could not reach the database: '+err.message);started=false;return}
     if(snap.exists())me.name=snap.val().name;else{status('Enter your name and the group code.');await join(memberRef)}
