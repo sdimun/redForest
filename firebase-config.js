@@ -15,4 +15,4 @@ export const firebaseConfig = {
 export const ROOM = "main";
 
 // How many latest events each visit loads (keeps downloads small on the free plan).
-export const HISTORY_LIMIT = 30
+export const HISTORY_LIMIT = 300
