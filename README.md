@@ -1,6 +1,6 @@
 # Arthion · Boss timer (zdieľaný)
 
-Spoločný boss timer pre celú skupinu. Všetky akcie (Kill now, Not found, korekcie) sa cez Firebase Firestore hneď zobrazia všetkým hráčom. Časy sa ukladajú v UTC a každému sa zobrazujú v jeho miestnom čase. Zvuk, hlas a notifikácie si nastavuje každý hráč sám vo svojom prehliadači.
+Spoločný boss timer pre celú skupinu. Všetky akcie (Kill now, Not found, korekcie) sa cez Firebase Realtime Database hneď zobrazia všetkým hráčom. Časy sa ukladajú v UTC a každému sa zobrazujú v jeho miestnom čase. Zvuk, hlas a notifikácie si nastavuje každý hráč sám vo svojom prehliadači.
 
 ## Súbory
 
@@ -8,7 +8,7 @@ Spoločný boss timer pre celú skupinu. Všetky akcie (Kill now, Not found, kor
 |---|---|
 | `index.html` | samotná aplikácia |
 | `firebase-config.js` | tvoje Firebase údaje + názov skupiny |
-| `firestore.rules` | bezpečnostné pravidlá databázy |
+| `database.rules.json` | bezpečnostné pravidlá databázy |
 | `firebase.json` | nastavenie pre Firebase CLI (len ak použiješ Firebase Hosting) |
 
 ## Nastavenie (raz, cca 10 minút)
@@ -19,21 +19,21 @@ Firebase console → **Build → Authentication** → *Get started* → záložk
 Hráči sa nemusia registrovať. Prehliadač dostane anonymnú identitu a do skupiny sa hráč pridá menom a kódom skupiny.
 
 ### 2. Databáza
-**Build → Firestore Database** → *Create database* → zvoľ lokalitu (pre EU napr. `eur3` alebo `europe-west3`, neskôr sa nedá zmeniť) → **Start in production mode**.
+Ak ju ešte nemáš: **Build → Realtime Database** → *Create Database* → zvoľ lokalitu (pre EU `europe-west1`) → **Start in locked mode** → *Enable*.
 
 ### 3. Pravidlá
-Vo Firestore otvor záložku **Rules**, celý obsah nahraď obsahom súboru `firestore.rules` a klikni na **Publish**.
+V Realtime Database otvor záložku **Rules**, celý obsah (aj šablónu s `".read": false`) nahraď obsahom súboru `database.rules.json` a klikni na **Publish**.
 
 ### 4. Kód skupiny
-Vo Firestore → záložka **Data** → *Start collection*:
-- Collection ID: `secrets`
-- Document ID: `main`
-- Pole: `code`, typ `string`, hodnota = tvoj tajný kód skupiny (napr. `drak-2026`)
+V Realtime Database otvor záložku **Data**. Pri koreni databázy (hore, kde je URL) klikni na **+** a vytvor:
+- kľúč `secrets` → pod ním (opäť **+**) kľúč `main` → pod ním kľúč `code` s hodnotou tvojho tajného kódu skupiny, napr. `drak-2026`.
 
-Tento kód pošli hráčom. Z aplikácie sa nedá prečítať.
+Výsledok má byť `secrets / main / code = "drak-2026"`. Kód zadaj ako text v úvodzovkách. Číslo bez úvodzoviek by sa nezhodovalo. Tento kód pošli hráčom. Z aplikácie sa nedá prečítať.
 
 ### 5. Napojenie aplikácie
 **Project settings** (ozubené koliesko) → *Your apps* → ikona **`</>`** (Web) → zaregistruj appku (Firebase Hosting zatiaľ nezaškrtávaj) → skopíruj hodnoty z `firebaseConfig` do `firebase-config.js`.
+
+Skontroluj, či je v nich **`databaseURL`**. Ak chýba, skopíruj adresu zo záložky **Data** v Realtime Database (napr. `https://tvoj-projekt-default-rtdb.europe-west1.firebasedatabase.app`).
 
 Tieto hodnoty nie sú tajné a môžu byť vo verejnom repozitári. Databázu chránia pravidlá z kroku 3.
 
@@ -49,7 +49,7 @@ Ak by sa pri prihlásení objavila chyba o nepovolenej doméne: Authentication �
 npm install -g firebase-tools
 firebase login
 firebase use --add            # vyber svoj projekt
-firebase deploy               # nahrá stránku aj pravidlá
+firebase deploy               # nahrá stránku aj pravidlá databázy
 ```
 Stránka potom beží na `https://<projekt>.web.app`.
 
@@ -61,19 +61,19 @@ python -m http.server 8000
 a otvor `http://localhost:8000`.
 
 ## Správa skupiny
-- **Vyhodiť hráča:** Firestore → `rooms/main/members` → zmaž jeho dokument. Ak má kód, vie sa pridať znova, preto vtedy zmeň aj kód.
-- **Zmeniť kód:** uprav `secrets/main.code`. Hráči, ktorí sú už v skupine, zostanú.
-- **Viac skupín (guild):** zmeň `ROOM` v `firebase-config.js` (alebo nasaď druhú kópiu) a vytvor `secrets/<room>`.
+- **Vyhodiť hráča:** Realtime Database → Data → `rooms/main/members` → zmaž jeho záznam (podľa `name`). Ak má kód, vie sa pridať znova, preto vtedy zmeň aj kód.
+- **Zmeniť kód:** uprav `secrets/main/code`. Hráči, ktorí sú už v skupine, zostanú.
+- **Viac skupín (guild):** zmeň `ROOM` v `firebase-config.js` (alebo nasaď druhú kópiu) a vytvor `secrets/<room>/code`.
 - História sa z aplikácie nedá upraviť ani zmazať. Každá udalosť má uložené, kto ju zapísal.
 
 ## Ako to funguje
 - Každá akcia je samostatná udalosť v `rooms/main/events`. Stav kanálov si každý prehliadač vypočíta z posledných `HISTORY_LIMIT` udalostí (predvolene 300).
 - Keď dvaja hráči stlačia **Kill now** do 2 minút po sebe, počíta sa to ako jeden kill. Ani súčasné **Not found** či **Update spawns** nezapíšu ten istý preskok dvakrát.
 - Čas killu sa berie zo servera, takže nepresné hodiny na počítači hráča nevadia.
-- Pri výpadku spojenia Firestore akcie podrží a odošle ich, keď sa spojenie obnoví.
+- Pri výpadku spojenia Firebase akcie podrží a odošle ich, keď sa spojenie obnoví.
 
 ## Bezplatné limity (Spark plán)
-50 000 čítaní a 20 000 zápisov denne. Každé otvorenie stránky stojí najviac `HISTORY_LIMIT` čítaní a každá akcia 1 zápis plus 1 čítanie na každého pripojeného hráča. Bežná skupina sa k limitom ani nepriblíži. Ak by sa to stalo, zníž `HISTORY_LIMIT`.
+Realtime Database sa v bezplatnom pláne obmedzuje najmä na **približne 100 súčasne pripojených prehliadačov**, 1 GB uložených dát a 10 GB stiahnutých dát mesačne. Jedna udalosť má okolo 150 bajtov, takže bežná skupina sa k limitom ani nepriblíži. Pri väčšej skupine zníž `HISTORY_LIMIT`. Aktuálne limity nájdeš na firebase.google.com/pricing.
 
 ## Poznámka
 Staré časy z pôvodnej offline verzie (localStorage) sa neprenášajú. Po spustení stačí na každom kanáli raz zadať čas posledného killu.
