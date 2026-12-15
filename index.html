@@ -1,0 +1,376 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Arthion · Boss timer</title>
+<style>
+:root{color-scheme:dark;--bg:#101113;--panel:#1a1b1f;--line:#393a40;--ink:#f5f1e9;--muted:#b6b2ac;--gold:#f1bc6e;--red:#ff9194;--yellow:#ffd275;--green:#83dfb4;font:15px "Segoe UI",Arial,sans-serif;color:var(--ink);background:var(--bg)}*{box-sizing:border-box}
+body{margin:0}main{max-width:1120px;margin:auto;padding:32px clamp(14px,4vw,48px)}
+header,.toolbar,.top,.btns,.stats,.dialog-actions{display:flex;align-items:center;gap:10px}.brand{display:flex;align-items:center;gap:12px}.mark{width:38px;height:43px;background:#dda957;clip-path:polygon(50% 0,94% 22%,89% 68%,50% 100%,11% 68%,6% 22%);display:grid;place-items:center;color:#171513;font:24px Georgia}.kicker{font-size:10px;letter-spacing:.23em;color:var(--gold);font-weight:700}h1{margin:1px 0 0;font:normal 30px Georgia,serif;letter-spacing:-.03em}header{justify-content:space-between;flex-wrap:wrap}.toolbar{flex-wrap:wrap}.clock,.digits,.times,.n{font-variant-numeric:tabular-nums}.clock{font:16px Consolas,monospace;color:var(--muted);margin-left:7px}button,input{font:inherit}button{border:1px solid var(--line);background:#26272b;color:var(--ink);border-radius:6px;cursor:pointer;padding:8px 12px}button:hover:enabled{filter:brightness(1.2);border-color:#938776}button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:2px}button:disabled{opacity:.38;cursor:default}.toolbar button{font-size:13px}.toolbar button[aria-pressed=true]{background:#2e291f;color:#ffd68f;border-color:#79613b}
+.legend{display:flex;gap:10px 20px;flex-wrap:wrap;border-block:1px solid var(--line);margin:22px 0 17px;padding:12px 0;color:var(--muted);font-size:13px}.dot{width:8px;height:8px;border-radius:100%;display:inline-block;background:var(--tone);margin-right:6px}.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.card{--tone:#b1ada6;--card:#1d1e21;border:1px solid color-mix(in srgb,var(--tone) 28%,#232327);background:var(--card);border-radius:10px;overflow:hidden}.card.dead{--tone:var(--red);--card:#281c20}.card.window{--tone:var(--yellow);--card:#2b251b}.card.ready{--tone:var(--green);--card:#18281f}.inside{padding:16px 17px 12px}.top{justify-content:space-between}.top h2{font-size:19px;letter-spacing:.03em;margin:0}.badge{color:var(--tone);font-size:12px}.digits{font:600 clamp(32px,4vw,46px)/1.12 Consolas,"Courier New",monospace;letter-spacing:-.065em;color:var(--tone);margin-top:14px}.desc{font-size:13px;color:var(--muted);margin:2px 0 12px}.times{display:flex;justify-content:space-between;gap:6px;font-size:12px;color:var(--muted)}.times span{display:block;color:var(--ink);font-size:14px;margin-top:3px}.times>div:last-child{text-align:right}.track{height:3px;background:#ffffff12}.fill{background:var(--tone);height:100%;width:0}.actions{padding:10px 12px 12px}.btns{gap:5px}.btns button{flex:1;font-size:13px;padding:8px 4px}.btns .kill{background:#e4c291;border-color:#e4c291;color:#20180e;font-weight:650;flex:1.4}.small{margin-top:6px}.small button{font-size:12px;padding:5px 2px;background:transparent}
+dialog{background:#222326;color:var(--ink);border:1px solid #625a50;border-radius:12px;width:min(360px,95vw);padding:22px}dialog::backdrop{background:#000a}dialog h2{margin:0 0 15px;font-size:20px}label{display:block;color:var(--muted);font-size:14px}input{margin:7px 0 14px;width:100%;padding:9px;background:#18191b;border:1px solid #55545a;border-radius:5px;color:var(--ink)}.dialog-actions{justify-content:flex-end;flex-wrap:wrap}.save{color:#231a0c;background:var(--gold)}.clear{background:none;margin-right:auto;font-size:12px}.error{color:var(--red);font-size:13px}.note{font-size:12px;color:var(--muted);line-height:1.55;margin:14px 0 0}.notice{position:fixed;right:18px;bottom:15px;max-width:min(440px,94vw);z-index:5}.msg{box-shadow:0 5px 24px #0008;background:#28292c;border:1px solid #837258;border-left:4px solid var(--gold);margin:6px;padding:12px;border-radius:6px}.storage{color:var(--yellow)}@media(max-width:800px){main{padding:18px 12px}.inside{padding:12px}.grid{gap:8px}}@media(max-width:680px){.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.clock{display:none}}@media(max-width:440px){.grid{grid-template-columns:1fr}.inside{padding:15px}.digits{font-size:40px}}
+.basis{color:var(--muted);font-size:11px;margin-top:7px;min-height:1.25em}.projected{color:var(--gold)}#update{border-color:#806744}.toolbar{gap:6px}.toolbar button{padding-inline:10px}
+
+.log{margin-top:28px;border-top:1px solid var(--line);padding-top:16px}
+.log-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.log h2{margin:0;font:normal 23px Georgia,serif}
+.log nav{display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.log nav button{padding:5px 9px;font-size:12px}
+.log .note{margin:6px 0 12px}
+.log-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:8px}
+.log table{width:100%;border-collapse:collapse;min-width:610px;font-variant-numeric:tabular-nums}
+.log td,.log th{text-align:left;padding:8px 11px;border-bottom:1px solid #ffffff10}
+.log thead th{background:#242428;color:var(--muted);font-size:12px}
+.log tbody th{color:var(--gold);font-size:13px}.log tr:last-child>*{border-bottom:0}
+.log td{color:var(--muted);font-size:12px}.log time{display:block;color:var(--ink);font-size:14px}
+.log time small{display:block;color:var(--muted);font-size:11px}.log .killed{color:var(--red)}
+.log .missed{color:var(--yellow)}.log .empty-log{text-align:center;padding:20px}
+.who{font-size:12px;color:var(--muted);margin-left:4px}.who b{color:var(--ink);font-weight:600}
+#join input{margin-bottom:12px}
+</style>
+<main><header><div class="brand"><span class="mark" aria-hidden="true">A</span><div><div class="kicker">ARTHION</div><h1>Boss timer</h1></div></div><div class="toolbar"><button id="update" title="Move expired windows to the current or next hourly spawn">Update spawns</button><button id="sound" aria-pressed="false">Enable sound &amp; voice</button><button id="testSound" title="Play a sample channel alert">Test audio</button><button id="alerts" aria-pressed="false">Enable notifications</button><span class="who" id="who"></span><time class="clock" id="clock"></time></div></header>
+<div class="legend"><span><i class="dot" style="--tone:var(--red)"></i>Dead · first 55 min</span><span><i class="dot" style="--tone:var(--yellow)"></i>Possible spawn · 55–65 min</span><span><i class="dot" style="--tone:var(--green)"></i>Spawn expected · 65+ min</span></div>
+<section class="grid" id="grid" aria-label="Channels"></section><p class="note">Shared timer: every action is visible to the whole group in real time. Not found skips one spawn. Update spawns catches up all channels after a break, assuming one kill per hour. Keep this tab open for alerts.</p><p id="status" class="note storage">Connecting…</p>
+<section class="log" aria-labelledby="log-title">
+<div class="log-head"><h2 id="log-title">Spawn history</h2><nav aria-label="History pages"><button id="newer">Newer</button><span id="page"></span><button id="older">Older</button></nav></div>
+<p class="note">Each channel counts its rounds from its first loaded record. “Not found” shows when someone checked. “Estimated” marks a skipped window.</p>
+<div class="log-scroll"><table aria-label="Spawn history by round and channel"><thead><tr><th scope="col">Round</th><th scope="col">CH1</th><th scope="col">CH2</th><th scope="col">CH3</th><th scope="col">CH4</th><th scope="col">CH5</th><th scope="col">CH6</th></tr></thead><tbody id="log-body"></tbody></table></div></section>
+</main><div class="notice" id="notice" role="status"></div>
+<dialog id="edit"><form id="form"><h2 id="editTitle"></h2><label>Last kill date and time<input id="stamp" type="datetime-local" step="1" required></label><p class="error" id="error" role="alert"></p><div class="dialog-actions"><button type="button" class="clear" id="clear" title="Stop this timer and keep its history">Clear timer</button><button type="button" id="cancel">Cancel</button><button type="submit" id="correct">Correct last kill</button><button type="submit" class="save" id="log-kill">Log kill</button></div></form></dialog>
+<dialog id="join"><form id="joinForm"><h2>Join the boss timer</h2><label>Your name<input id="joinName" maxlength="24" required autocomplete="nickname"></label><label>Group code<input id="joinCode" required autocomplete="off"></label><p class="error" id="joinError" role="alert"></p><div class="dialog-actions"><button type="submit" class="save" id="joinBtn">Join</button></div></form></dialog>
+<script type="module">
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js';
+import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js';
+import { getDatabase, ref, push, set, get, onValue, query, orderByChild, limitToLast, serverTimestamp } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js';
+import { firebaseConfig, ROOM, HISTORY_LIMIT } from './firebase-config.js';
+
+const $=id=>document.getElementById(id), M=60000, LOW=55*M, HIGH=65*M, CYCLE=60*M, DUPLICATE=2*M;
+const prefix='arthion.boss.v2.'+ROOM+'.', cards=[];
+let records=emptyRecords(), audio, editing=0, offset=0, me={uid:null,name:''}, loaded=false, primed=false;
+const now=()=>Date.now()+offset;
+const pad=n=>String(n).padStart(2,'0');
+function clock(t,seconds=false){const d=new Date(t);return pad(d.getHours())+':'+pad(d.getMinutes())+(seconds?':'+pad(d.getSeconds()):'')}
+function localInput(t){const d=new Date(t);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())+'T'+clock(t,true)}
+function countdown(ms){const s=Math.max(0,Math.ceil(ms/1000));return pad(Math.floor(s/60))+':'+pad(s%60)}
+function phase(kill,t){if(!kill)return 'empty';if(t<kill+LOW)return 'dead';if(t<kill+HIGH)return 'window';return 'ready'}
+function status(text){$('status').textContent=text}
+function read(key){try{return localStorage.getItem(prefix+key)}catch{return null}}
+function write(key,value){try{localStorage.setItem(prefix+key,value)}catch{}}
+
+/* ---------- shared state: append-only events → per-channel records ---------- */
+function emptyRecords(){return Array.from({length:6},()=>({kill:0,killId:null,skipped:0,log:[]}))}
+function derive(events){
+  const recs=emptyRecords();
+  for(const e of events){
+    const r=recs[e.channel]; if(!r) continue;
+    switch(e.kind){
+      case 'killed':
+        if(r.kill && Math.abs(e.at-r.kill)<DUPLICATE) break; // two people pressed Kill at once
+        r.kill=e.at; r.killId=e.id; r.skipped=0;
+        r.log.push({kind:'killed',at:e.at,count:1,id:e.id}); break;
+      case 'correction': {
+        if(!r.kill || e.target!==r.killId) break;
+        const delta=e.at-r.kill, idx=r.log.findLastIndex(x=>x.id===e.target);
+        if(idx>=0){r.log[idx].at=e.at;for(const x of r.log.slice(idx+1)) if(x.kind==='estimated') x.at+=delta;}
+        r.kill=e.at; break;
+      }
+      case 'missed':
+        if(!r.kill){r.log.push({kind:'missed',at:e.at,count:1});break;}
+        if(e.target!==r.killId || !(e.skipped>r.skipped)) break; // duplicate check
+        r.log.push({kind:'missed',at:e.at,count:e.skipped-r.skipped}); r.skipped=e.skipped; break;
+      case 'estimate':
+        if(!r.kill || e.target!==r.killId || !(e.skipped>r.skipped)) break; // idempotent
+        r.log.push({kind:'estimated',at:r.kill+(r.skipped+1)*CYCLE,count:e.skipped-r.skipped}); r.skipped=e.skipped; break;
+      case 'clear':
+        r.kill=0; r.killId=null; r.skipped=0; break;
+    }
+  }
+  return recs;
+}
+function startOfCycle(r){return r.kill+r.skipped*CYCLE}
+
+let db, eventsRef;
+function addEvent(channel, kind, extra={}){
+  if(!loaded){notifyText('Not connected yet.');return false}
+  push(eventsRef,{channel,kind,at:Math.round(now()),by:me.name,uid:me.uid,created:serverTimestamp(),...extra})
+    .catch(err=>notifyText('Could not save: '+(err.code==='permission-denied'?'no permission (rejoin the group?)':err.message)));
+  return true;
+}
+
+/* ---------- history table ---------- */
+let historyPage=0;
+const pageSize=12;
+const historyDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric'});
+function renderHistory(){
+  const totals=records.map(r=>r.log.reduce((sum,e)=>sum+e.count,0));
+  const rounds=Math.max(0,...totals);
+  const pages=Math.max(1,Math.ceil(rounds/pageSize));
+  historyPage=Math.min(historyPage,pages-1);
+  $('page').textContent=(historyPage+1)+' / '+pages;
+  $('older').disabled=historyPage+1>=pages;
+  $('newer').disabled=historyPage===0;
+  const body=$('log-body');
+  body.replaceChildren();
+  if(!rounds){
+    const cell=body.insertRow().insertCell();
+    cell.colSpan=7; cell.className='empty-log';
+    cell.textContent=loaded?'Record a kill or a check to start your history.':'Loading…';
+    return;
+  }
+  const top=rounds-historyPage*pageSize, bottom=Math.max(1,top-pageSize+1);
+  const rows=new Map();
+  for(let n=top;n>=bottom;n--){
+    const row=body.insertRow(), heading=document.createElement('th');
+    heading.scope='row'; heading.textContent='#'+n; row.append(heading);
+    rows.set(n,row);
+  }
+  records.forEach((r,i)=>{
+    let end=totals[i], index=r.log.length-1;
+    for(const [round,row] of rows){
+      const cell=row.insertCell();
+      if(round>end){cell.textContent='—';continue;}
+      while(index>=0 && round<=end-r.log[index].count) end-=r.log[index--].count;
+      const entry=r.log[index];
+      const at=entry.at+(round-(end-entry.count+1))*CYCLE;
+      const date=new Date(at), time=document.createElement('time'), day=document.createElement('small');
+      cell.className=entry.kind;
+      const label={killed:'Killed',missed:'Not found',estimated:'Estimated'}[entry.kind];
+      time.dateTime=date.toISOString();
+      time.textContent=(entry.kind==='estimated'?'~':'')+clock(at,entry.kind!=='estimated');
+      day.textContent=historyDate.format(date);
+      time.append(day); cell.append(label,time);
+    }
+  });
+}
+$('newer').onclick=()=>{historyPage=Math.max(0,historyPage-1);renderHistory()};
+$('older').onclick=()=>{historyPage++;renderHistory()};
+
+function updateSpawns(){
+  const t=now(); let changed=0;
+  records.forEach((r,i)=>{
+    if(!r.kill) return;
+    const expiredBy=t-(startOfCycle(r)+HIGH);
+    if(expiredBy<=0) return;
+    if(addEvent(i,'estimate',{target:r.killId,skipped:r.skipped+Math.ceil(expiredBy/CYCLE)})) changed++;
+  });
+  historyPage=0;
+  notifyText(changed?'Updated spawn estimates for '+changed+(changed===1?' channel.':' channels.'):'All spawn windows are up to date.');
+}
+$('update').onclick=updateSpawns;
+
+/* ---------- sound, voice, notifications (local to each player) ---------- */
+let sound=read('sound')==='on', alerts=read('alerts')==='on', armed=false;
+function notifyText(message){const node=document.createElement('div');node.className='msg';node.textContent=message;$('notice').append(node);setTimeout(()=>node.remove(),6500)}
+function unlockAudio(){
+  armed=true;
+  try{audio??=new AudioContext();if(audio.state==='suspended')audio.resume().catch(()=>{})}catch{}
+  buttons();
+}
+function playCue(ready){
+  if(!audio||audio.state!=='running')return;
+  const notes=ready?[660,880,1100]:[540,760,540];
+  notes.forEach((hz,n)=>{
+    const tone=audio.createOscillator(),gain=audio.createGain(),t=audio.currentTime+n*.25;
+    tone.type='triangle';tone.frequency.value=hz;
+    gain.gain.setValueAtTime(.001,t);gain.gain.exponentialRampToValueAtTime(.34,t+.025);gain.gain.exponentialRampToValueAtTime(.001,t+.22);
+    tone.connect(gain);gain.connect(audio.destination);tone.start(t);tone.stop(t+.24);
+  });
+}
+function announce(text,ready){
+  if(!sound||!armed)return;
+  playCue(ready);
+  if(!('speechSynthesis' in window)||!('SpeechSynthesisUtterance' in window))return;
+  const speech=new SpeechSynthesisUtterance(text);
+  const english=speechSynthesis.getVoices().filter(v=>/^en(?:-|_|$)/i.test(v.lang));
+  const voice=english.find(v=>v.localService)||english[0];
+  if(voice)speech.voice=voice;
+  speech.lang=voice?voice.lang:'en-US';speech.rate=.96;speech.volume=1;
+  speechSynthesis.speak(speech);
+}
+function messageFor(i,level){return 'Channel '+(i+1)+(level===1?' may spawn now.':' should be up now.')}
+function alertChannel(i,level){
+  const message=messageFor(i,level);
+  notifyText(message);
+  announce(message,level===2);
+  if(alerts&&'Notification' in window&&Notification.permission==='granted'){
+    try{const n=new Notification(message,{body:'Arthion · '+(level===1?'Spawn window open':'Spawn window elapsed'),tag:'arthion-ch'+i});n.onclick=()=>{window.focus();n.close()}}
+    catch{notifyText('The browser could not show a desktop notification.')}
+  }
+}
+function buttons(){
+  $('sound').textContent=sound&&armed?'Sound & voice on':'Enable sound & voice';
+  $('sound').setAttribute('aria-pressed',sound&&armed);
+  const on=alerts&&'Notification' in window&&Notification.permission==='granted';
+  $('alerts').textContent=on?'Notifications on':'Enable notifications';
+  $('alerts').setAttribute('aria-pressed',on);
+}
+function testAudio(){sound=true;write('sound','on');unlockAudio();setTimeout(()=>announce(messageFor(2,1),false),150)}
+$('testSound').onclick=testAudio;
+$('sound').onclick=()=>{
+  if(!sound||!armed){testAudio();return}
+  sound=false;write('sound','off');
+  if('speechSynthesis' in window)speechSynthesis.cancel();
+  buttons();
+};
+document.addEventListener('click',e=>{if(sound&&!armed&&e.target!==$('sound')&&e.target!==$('testSound'))unlockAudio()});
+$('alerts').onclick=async()=>{
+  if(!('Notification' in window)){notifyText('Desktop notifications are unavailable in this browser. Enable sound for audio alerts.');return}
+  if(alerts&&Notification.permission==='granted'){alerts=false}
+  else{try{const p=await Notification.requestPermission();alerts=p==='granted';if(!alerts)notifyText('Allow notifications in your browser settings or enable sound.');else new Notification('Arthion · Notifications on',{body:'You will receive an alert when a spawn window opens and closes.'})}catch{alerts=false;notifyText('Could not enable notifications. You can still use sound.')}}
+  write('alerts',alerts?'on':'off');buttons();
+};
+
+// Which alerts this browser already played, per kill and skip count.
+let sent={};
+try{sent=JSON.parse(read('sent'))||{}}catch{sent={}}
+function saveSent(){write('sent',JSON.stringify(sent))}
+
+/* ---------- cards ---------- */
+const names={empty:'No record',dead:'Dead',window:'Possible spawn',ready:'Spawn expected'};
+for(let i=0;i<6;i++){
+  const el=document.createElement('article');el.className='card';
+  el.innerHTML='<div class="inside"><div class="top"><h2>CH'+(i+1)+'</h2><span class="badge"><i class="dot"></i><span class="status"></span></span></div><div class="digits"></div><div class="desc"></div><div class="times"><div>Last kill<span class="last"></span></div><div>Spawn window<span class="range"></span></div></div><div class="basis"></div></div><div class="track"><div class="fill"></div></div><div class="actions"><div class="btns"><button class="kill">Kill now</button><button class="skip" title="Skip this window and estimate the next one">Not found</button><button class="edit">Set time</button></div><div class="btns small"></div></div>';
+  $('grid').append(el);
+  const q=s=>el.querySelector(s);
+  q('.kill').onclick=()=>{const t=now();if(addEvent(i,'killed',{at:Math.round(t)}))notifyText('CH'+(i+1)+' · kill recorded at '+clock(t))};
+  q('.edit').onclick=()=>edit(i);
+  q('.skip').onclick=()=>{
+    const r=records[i];
+    const ok=r.kill?addEvent(i,'missed',{target:r.killId,skipped:r.skipped+1}):addEvent(i,'missed');
+    if(!ok)return;
+    let msg='CH'+(i+1)+' · Not found at '+clock(now());
+    if(r.kill){const s=r.kill+(r.skipped+1)*CYCLE;msg+=' · Next window: '+clock(s+LOW)+'–'+clock(s+HIGH)}
+    historyPage=0;notifyText(msg);
+  };
+  for(const delta of [-10,-1,1,10]){
+    const b=document.createElement('button');
+    b.textContent=(delta>0?'+':'−')+Math.abs(delta);
+    b.title='Shift the recorded kill by '+delta+' min';b.setAttribute('aria-label',b.title);
+    b.onclick=()=>{const r=records[i],k=r.kill+delta*M;if(k>now()){notifyText('The kill time must be in the past.');return}addEvent(i,'correction',{at:k,target:r.killId})};
+    q('.small').append(b);
+  }
+  cards.push({el,status:q('.status'),digits:q('.digits'),desc:q('.desc'),last:q('.last'),range:q('.range'),fill:q('.fill'),small:q('.small').children,basis:q('.basis'),skip:q('.skip')});
+}
+
+function edit(i){
+  editing=i;
+  $('editTitle').textContent='CH'+(i+1)+' · Set kill time';
+  $('stamp').max=localInput(now());
+  $('stamp').value=localInput(records[i].kill||now());
+  $('error').textContent='';
+  $('correct').hidden=$('clear').hidden=!records[i].kill;
+  $('edit').showModal();
+}
+$('stamp').onfocus=()=>$('stamp').max=localInput(now());
+$('cancel').onclick=()=>$('edit').close();
+$('clear').onclick=()=>{addEvent(editing,'clear');$('edit').close()};
+$('form').onsubmit=e=>{
+  e.preventDefault();
+  const k=new Date($('stamp').value).getTime();
+  if(!Number.isFinite(k)||k>now()||k<=0){$('error').textContent='Enter a valid time in the past.';return}
+  const r=records[editing], correcting=e.submitter===$('correct');
+  if(correcting){addEvent(editing,'correction',{at:k,target:r.killId})}
+  else{
+    if(r.kill&&k<r.kill+DUPLICATE){$('error').textContent='A new kill must be at least 2 minutes after the last one. To change the existing entry, choose Correct last kill.';return}
+    addEvent(editing,'killed',{at:k});
+  }
+  historyPage=0;$('edit').close();
+};
+
+function tick(){
+  const t=now();
+  $('clock').textContent=clock(t,true);
+  for(let i=0;i<6;i++){
+    const r=records[i],c=cards[i],start=startOfCycle(r),p=phase(r.kill?start:0,t);
+    c.el.className='card '+p;
+    c.status.textContent=p==='dead'&&r.skipped?'Estimated cooldown':names[p];
+    c.digits.textContent=p==='empty'?'––:––':p==='ready'?'SPAWN':countdown(start+(p==='dead'?LOW:HIGH)-t);
+    c.desc.textContent={empty:'Waiting for a kill',dead:'until window opens',window:'until window closes',ready:'Spawn window elapsed'}[p];
+    c.last.textContent=r.kill?clock(r.kill,true):'—';
+    c.last.title=r.kill?new Date(r.kill).toLocaleString('en-GB'):'';
+    c.range.textContent=r.kill?clock(start+LOW)+'–'+clock(start+HIGH):'—';
+    c.range.title=r.kill?new Date(start+LOW).toLocaleString('en-GB')+' – '+new Date(start+HIGH).toLocaleString('en-GB'):'';
+    c.basis.className=r.skipped?'basis projected':'basis';
+    c.basis.textContent=r.skipped?'Estimated · '+r.skipped+(r.skipped===1?' skipped spawn':' skipped spawns'):r.kill?'Based on recorded kill':'';
+    c.fill.style.width=(r.kill?Math.min(100,Math.max(0,100*(t-start)/HIGH)):0)+'%';
+    c.skip.title=r.kill?'Log a check and skip this spawn':'Log a check for this channel';
+    for(const button of c.small)button.disabled=!r.kill;
+    if(!loaded)continue;
+    const level=p==='ready'?2:p==='window'?1:0, key=r.killId?r.killId+':'+r.skipped:'';
+    let s=sent[i];
+    if(!s||s.key!==key){s=sent[i]={key,level:primed?0:level};saveSent()} // no alert burst on first load
+    if(level>s.level){s.level=level;saveSent();alertChannel(i,level)}
+  }
+}
+
+/* ---------- Firebase Realtime Database: sign in, join, live sync ---------- */
+const kindLabel={killed:'kill logged',missed:'not found',correction:'kill time corrected',estimate:'spawns updated',clear:'timer cleared'};
+const seen=new Set();
+function startSync(){
+  const q=query(eventsRef,orderByChild('created'),limitToLast(HISTORY_LIMIT));
+  onValue(q,snap=>{
+    const events=[];
+    snap.forEach(child=>{events.push({...child.val(),id:child.key})});
+    events.sort((a,b)=>(a.created||0)-(b.created||0)||(a.id<b.id?-1:1));
+    for(const e of events){
+      if(seen.has(e.id))continue;
+      seen.add(e.id);
+      if(loaded&&e.uid!==me.uid)notifyText('CH'+(e.channel+1)+' · '+(kindLabel[e.kind]||e.kind)+' by '+e.by);
+    }
+    records=derive(events);
+    const first=!loaded;loaded=true;
+    renderHistory();tick();
+    if(first){primed=true;status('')}
+  },err=>status('Live sync stopped: '+(/permission/i.test(err.message)?'no access to this group.':err.message)));
+}
+function showMe(){$('who').replaceChildren('as ',Object.assign(document.createElement('b'),{textContent:me.name}))}
+function join(memberRef){
+  return new Promise(resolve=>{
+    $('join').addEventListener('cancel',e=>e.preventDefault());
+    $('joinName').value=read('name')||'';
+    $('joinForm').onsubmit=async e=>{
+      e.preventDefault();
+      const name=$('joinName').value.trim().slice(0,24), code=$('joinCode').value.trim();
+      if(!name||!code)return;
+      $('joinBtn').disabled=true;$('joinError').textContent='';
+      try{
+        await set(memberRef,{name,code,joined:serverTimestamp()});
+        write('name',name);me.name=name;$('join').close();resolve();
+      }catch(err){
+        $('joinError').textContent=/permission/i.test(err.message)?'Wrong group code.':'Could not join: '+err.message;
+      }finally{$('joinBtn').disabled=false}
+    };
+    $('join').showModal();
+  });
+}
+
+renderHistory();buttons();tick();setInterval(tick,500);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)tick()});
+
+if(firebaseConfig.apiKey.startsWith('PASTE')||!firebaseConfig.databaseURL||firebaseConfig.databaseURL.includes('PASTE')){
+  status('Firebase is not configured yet. Fill in firebase-config.js (see README).');
+}else{
+  const app=initializeApp(firebaseConfig), auth=getAuth(app);
+  db=getDatabase(app);
+  eventsRef=ref(db,'rooms/'+ROOM+'/events');
+  // Server clock: kill times use server time, not the player's computer clock.
+  onValue(ref(db,'.info/serverTimeOffset'),s=>{offset=s.val()||0});
+  let wasConnected=false;
+  onValue(ref(db,'.info/connected'),s=>{
+    if(s.val()){wasConnected=true;if(loaded)status('')}
+    else if(wasConnected)status('Offline · changes will sync when the connection returns.');
+  });
+  let started=false;
+  onAuthStateChanged(auth,async user=>{
+    if(!user){signInAnonymously(auth).catch(err=>status('Sign-in failed: '+err.message+' (is Anonymous sign-in enabled?)'));return}
+    if(started)return;started=true;
+    me.uid=user.uid;
+    const memberRef=ref(db,'rooms/'+ROOM+'/members/'+user.uid);
+    let snap;
+    try{snap=await get(memberRef)}catch(err){status('Could not reach the database: '+err.message);started=false;return}
+    if(snap.exists())me.name=snap.val().name;else{status('Enter your name and the group code.');await join(memberRef)}
+    showMe();status('Loading…');
+    startSync();
+  });
+}
+</script></html>
