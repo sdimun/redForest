@@ -25,6 +25,7 @@ dialog{background:#222326;color:var(--ink);border:1px solid #625a50;border-radiu
 .log td{color:var(--muted);font-size:12px}.log time{display:block;color:var(--ink);font-size:14px}
 .log time small{display:block;color:var(--muted);font-size:11px}.log .killed{color:var(--red)}
 .log .missed{color:var(--yellow)}.log .empty-log{text-align:center;padding:20px}
+.times span.killer{color:var(--gold);font-size:12px;margin-top:2px;max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.log .by{display:block;color:var(--muted);font-size:11px;margin-top:2px}
 .who{font-size:12px;color:var(--muted);margin-left:4px}.who b{color:var(--ink);font-weight:600}
 #join input{margin-bottom:12px}
 </style>
@@ -44,7 +45,7 @@ import { getAuth, signInAnonymously, onAuthStateChanged } from 'https://www.gsta
 import { getDatabase, ref, push, set, get, update, onValue, query, orderByChild, limitToLast, serverTimestamp, runTransaction } from 'https://www.gstatic.com/firebasejs/11.0.2/firebase-database.js';
 import { firebaseConfig, ROOM, HISTORY_LIMIT } from './firebase-config.js';
 
-const $=id=>document.getElementById(id), M=60000, LOW=55*M, HIGH=65*M, CYCLE=60*M, DUPLICATE=2*M;
+const $=id=>document.getElementById(id), M=60000, LOW=55*M, HIGH=65*M, CYCLE=60*M, DUPLICATE=10000;
 const prefix='arthion.boss.v2.'+ROOM+'.', cards=[];
 let records=emptyRecords(), audio, editing=0, offset=0, me={uid:null,name:''}, loaded=false, primed=false;
 const now=()=>Date.now()+offset;
@@ -59,7 +60,7 @@ function write(key,value){try{localStorage.setItem(prefix+key,value)}catch{}}
 
 /* ---------- shared state: rooms/<room>/channels/CH1..CH6/kills/<id> ---------- */
 const CH=i=>'CH'+(i+1);
-function emptyRecord(){return {kill:0,killId:null,skipped:0,log:[]}}
+function emptyRecord(){return {kill:0,killId:null,by:'',skipped:0,log:[]}}
 function emptyRecords(){return Array.from({length:6},emptyRecord)}
 // One channel's kills (oldest first) -> current timer + history rows.
 function deriveChannel(kills){
@@ -68,14 +69,14 @@ function deriveChannel(kills){
   for(const k of kills){
     if(last&&!last.cleared&&Math.abs((k.created||0)-(last.created||0))<DUPLICATE)continue; // two people pressed Kill at once
     last=k;
-    r.log.push({kind:'killed',at:k.at,count:1,id:k.id});
+    r.log.push({kind:'killed',at:k.at,count:1,id:k.id,by:k.by});
     const checks=Object.values(k.checks||{});
     for(let n=1;n<=(k.skipped||0);n++){
       const c=checks.filter(x=>x.skipped===n).sort((a,b)=>a.at-b.at)[0];
-      r.log.push(c?{kind:'missed',at:c.at,count:1}:{kind:'estimated',at:k.at+n*CYCLE,count:1});
+      r.log.push(c?{kind:'missed',at:c.at,count:1,by:c.by}:{kind:'estimated',at:k.at+n*CYCLE,count:1});
     }
   }
-  if(last&&!last.cleared){r.kill=last.at;r.killId=last.id;r.skipped=last.skipped||0}
+  if(last&&!last.cleared){r.kill=last.at;r.killId=last.id;r.by=last.by||'';r.skipped=last.skipped||0}
   return r;
 }
 function startOfCycle(r){return r.kill+r.skipped*CYCLE}
@@ -146,6 +147,7 @@ function renderHistory(){
       time.textContent=(entry.kind==='estimated'?'~':'')+clock(at,entry.kind!=='estimated');
       day.textContent=historyDate.format(date);
       time.append(day); cell.append(label,time);
+      if(entry.by){const who=document.createElement('span');who.className='by';who.textContent=entry.by;cell.append(who)}
     }
   });
 }
@@ -236,7 +238,7 @@ function saveSent(){write('sent',JSON.stringify(sent))}
 const names={empty:'No record',dead:'Dead',window:'Possible spawn',ready:'Spawn expected'};
 for(let i=0;i<6;i++){
   const el=document.createElement('article');el.className='card';
-  el.innerHTML='<div class="inside"><div class="top"><h2>CH'+(i+1)+'</h2><span class="badge"><i class="dot"></i><span class="status"></span></span></div><div class="digits"></div><div class="desc"></div><div class="times"><div>Last kill<span class="last"></span></div><div>Spawn window<span class="range"></span></div></div><div class="basis"></div></div><div class="track"><div class="fill"></div></div><div class="actions"><div class="btns"><button class="kill">Kill now</button><button class="skip" title="Skip this window and estimate the next one">Not found</button><button class="edit">Set time</button></div><div class="btns small"></div></div>';
+  el.innerHTML='<div class="inside"><div class="top"><h2>CH'+(i+1)+'</h2><span class="badge"><i class="dot"></i><span class="status"></span></span></div><div class="digits"></div><div class="desc"></div><div class="times"><div>Last kill<span class="last"></span><span class="killer"></span></div><div>Spawn window<span class="range"></span></div></div><div class="basis"></div></div><div class="track"><div class="fill"></div></div><div class="actions"><div class="btns"><button class="kill">Kill now</button><button class="skip" title="Skip this window and estimate the next one">Not found</button><button class="edit">Set time</button></div><div class="btns small"></div></div>';
   $('grid').append(el);
   const q=s=>el.querySelector(s);
   q('.kill').onclick=()=>{const t=now(),r=records[i];if(r.kill&&!r.skipped&&t-r.kill<DUPLICATE){notifyText('CH'+(i+1)+' kill is already recorded at '+clock(r.kill,true)+'.');return}if(logKill(i,t))notifyText('CH'+(i+1)+' · kill recorded at '+clock(t))};
@@ -258,7 +260,7 @@ for(let i=0;i<6;i++){
     b.onclick=()=>{const r=records[i],k=r.kill+delta*M;if(k>now()){notifyText('The kill time must be in the past.');return}changeKill(i,{at:Math.round(k)})};
     q('.small').append(b);
   }
-  cards.push({el,status:q('.status'),digits:q('.digits'),desc:q('.desc'),last:q('.last'),range:q('.range'),fill:q('.fill'),small:q('.small').children,basis:q('.basis'),skip:q('.skip')});
+  cards.push({el,status:q('.status'),digits:q('.digits'),desc:q('.desc'),last:q('.last'),killer:q('.killer'),range:q('.range'),fill:q('.fill'),small:q('.small').children,basis:q('.basis'),skip:q('.skip')});
 }
 
 function edit(i){
@@ -280,7 +282,7 @@ $('form').onsubmit=e=>{
   const r=records[editing], correcting=e.submitter===$('correct');
   if(correcting){changeKill(editing,{at:Math.round(k)})}
   else{
-    if(r.kill&&k<r.kill+DUPLICATE){$('error').textContent='A new kill must be at least 2 minutes after the last one. To change the existing entry, choose Correct last kill.';return}
+    if(r.kill&&k<r.kill+DUPLICATE){$('error').textContent='A new kill must be later than the last one. To change the existing entry, choose Correct last kill.';return}
     logKill(editing,k);
   }
   historyPage=0;$('edit').close();
@@ -297,6 +299,7 @@ function tick(){
     c.desc.textContent={empty:'Waiting for a kill',dead:'until window opens',window:'until window closes',ready:'Spawn window elapsed'}[p];
     c.last.textContent=r.kill?clock(r.kill,true):'—';
     c.last.title=r.kill?new Date(r.kill).toLocaleString('en-GB'):'';
+    c.killer.textContent=r.kill&&r.by?'by '+r.by:'';
     c.range.textContent=r.kill?clock(start+LOW)+'–'+clock(start+HIGH):'—';
     c.range.title=r.kill?new Date(start+LOW).toLocaleString('en-GB')+' – '+new Date(start+HIGH).toLocaleString('en-GB'):'';
     c.basis.className=r.skipped?'basis projected':'basis';
